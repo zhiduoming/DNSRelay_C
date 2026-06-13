@@ -59,22 +59,26 @@ static void handle_local_query(RelayRuntime *runtime,
     size_t response_len = 0;
     PendingQuery *pending;
     char client_text[64];
-
+    //解析 DNS 请求，得到查询的域名和类型。失败则直接丢弃。
     if (dns_read_header(packet, packet_len, &header) != 0 ||
         dns_parse_question(packet, packet_len, &question) != 0) {
         return;
     }
-
+    //将客户端地址转换成文本，供后续日志使用。
     addr_to_text(client_addr, client_text, sizeof(client_text));
-
+    
+    //如果查询类型不是 A 记录，先查表和缓存，如果都没命中再转发给外部 DNS 处理。
     if (question.qtype != DNS_TYPE_A || question.qclass != DNS_CLASS_IN) {
         pending = id_table_add(&runtime->ids, header.id, question.qname,
                                client_addr, client_len);
+
+        //如果 ID 转换表已满，无法添加新请求，则记录日志并丢弃该查询。
         if (pending == NULL) {
             log_query(runtime->config.debug_level, client_text, "drop",
                       question.qname, "id table full");
             return;
         }
+        //将客户端请求原封不动地转发给外部 DNS 服务器，但要替换 DNS 报头中的 ID 字段为中继 ID，以便后续匹配响应。
         memcpy(forwarded, packet, packet_len);
         dns_write_u16(forwarded, 0, pending->relay_id);
         if (send_packet(runtime->sock, forwarded, packet_len,
@@ -90,7 +94,10 @@ static void handle_local_query(RelayRuntime *runtime,
         return;
     }
 
+    //对于 A 记录查询，先查本地域名表，区分未命中、0.0.0.0 拦截、普通 IP 命中。
     lookup = hosts_lookup(&runtime->hosts, question.qname, ip, sizeof(ip));
+
+    //如果本地域名表命中但 IP 是 0.0.0.0，则返回 NXDOMAIN 响应。
     if (lookup == HOSTS_BLOCKED) {
         if (dns_build_nxdomain_response(packet, packet_len, response, &response_len) == 0 &&
             send_packet(runtime->sock, response, response_len, client_addr, client_len) == 0) {
@@ -102,6 +109,7 @@ static void handle_local_query(RelayRuntime *runtime,
         return;
     }
 
+    //如果本地域名表命中，直接构造响应发回客户端，不用转发给外部 DNS。
     if (lookup == HOSTS_FOUND) {
         if (dns_build_a_response(packet, packet_len, ip, 120, response, &response_len) == 0 &&
             send_packet(runtime->sock, response, response_len, client_addr, client_len) == 0) {
@@ -113,6 +121,7 @@ static void handle_local_query(RelayRuntime *runtime,
         return;
     }
 
+    //如果本地域名表未命中，再查缓存，命中则直接响应客户端，不用转发给外部 DNS。
     if (cache_lookup(&runtime->cache, question.qname, ip, sizeof(ip))) {
         if (dns_build_a_response(packet, packet_len, ip, 120, response, &response_len) == 0 &&
             send_packet(runtime->sock, response, response_len, client_addr, client_len) == 0) {
@@ -124,6 +133,7 @@ static void handle_local_query(RelayRuntime *runtime,
         return;
     }
 
+    //如果本地域名表和缓存都未命中，则添加一个待响应请求到 ID 转换表，并转发查询给外部 DNS 服务器。
     pending = id_table_add(&runtime->ids, header.id, question.qname,
                            client_addr, client_len);
     if (pending == NULL) {
@@ -157,11 +167,11 @@ static void handle_upstream_response(RelayRuntime *runtime,
     char domain[DNS_MAX_DOMAIN_LEN + 1];
     char ip[DNS_MAX_IPV4_TEXT];
     uint32_t ttl = 0;
-
+    //
     if (dns_read_header(packet, packet_len, &header) != 0) {
         return;
     }
-
+    //根据响应报文中的 ID 字段，在 ID 转换表中找到对应的原请求，获取原客户端地址和查询域名等信息。如果找不到，说明可能是过期的响应或未记录的请求，直接丢弃并记录日志。
     pending = id_table_find(&runtime->ids, header.id);
     if (pending == NULL) {
         log_query(runtime->config.debug_level, "upstream", "late-drop",
@@ -178,7 +188,7 @@ static void handle_upstream_response(RelayRuntime *runtime,
         id_table_remove(pending);
         return;
     }
-
+    //如果响应中包含 A 记录，则将该记录添加到缓存中，供后续查询使用。
     if (dns_extract_first_a_record(packet, packet_len, domain, sizeof(domain),
                                    ip, sizeof(ip), &ttl) == 0) {
         cache_put(&runtime->cache, domain, ip, ttl);
@@ -226,7 +236,7 @@ static int init_runtime(RelayRuntime *runtime, const RelayConfig *config)
         CLOSE_SOCKET(runtime->sock);
         return -1;
     }
-
+    //设置上游 DNS 服务器地址结构，后续转发查询时使用。inet_pton 解析文本 IP，失败则报错退出。
     memset(&runtime->upstream, 0, sizeof(runtime->upstream));
     runtime->upstream.sin_family = AF_INET;
     runtime->upstream.sin_port = htons(DNS_PORT);
@@ -242,6 +252,7 @@ static int init_runtime(RelayRuntime *runtime, const RelayConfig *config)
 /* DNS 中继主循环：select 等待报文，并按来源分派给客户端/上游处理函数。 */
 int relay_run(const RelayConfig *config)
 {
+    //运行时状态结构，包含 socket、上游地址、表和缓存等。初始化失败则退出。
     RelayRuntime runtime;
 
     if (platform_init() != 0) {
@@ -273,6 +284,7 @@ int relay_run(const RelayConfig *config)
         ready = select((int)runtime.sock + 1, &readfds, NULL, NULL, &timeout);
         id_table_expire(&runtime.ids, platform_now_ms(), runtime.config.debug_level);
 
+        //如果 select 返回 SOCKET_ERROR，说明发生了错误，记录日志并退出循环。返回 0 则表示超时，继续等待。否则说明有数据可读，进入下一步处理。
         if (ready == SOCKET_ERROR) {
             fprintf(stderr, "select failed: %s\n", platform_socket_error());
             break;
@@ -280,7 +292,7 @@ int relay_run(const RelayConfig *config)
         if (ready == 0) {
             continue;
         }
-
+        //如果 runtime.sock 可读，说明有 UDP 报文到达。调用 recvfrom 接收报文，并获取发送方地址。失败则继续等待。
         if (FD_ISSET(runtime.sock, &readfds)) {
             uint8_t packet[DNS_MAX_PACKET_SIZE];
             struct sockaddr_in from;
@@ -288,12 +300,13 @@ int relay_run(const RelayConfig *config)
             int received;
 
             memset(&from, 0, sizeof(from));
+            //如果 recvfrom 成功接收到了数据，检查发送方地址是否是配置的上游 DNS 服务器。
             received = recvfrom(runtime.sock, (char *)packet, sizeof(packet), 0,
                                 (struct sockaddr *)&from, &from_len);
             if (received <= 0) {
                 continue;
             }
-
+            //如果发送方是上游 DNS 服务器，说明这是一个响应报文，调用 handle_upstream_response 处理。否则说明这是一个客户端查询，调用 handle_local_query 处理。
             if (sockaddr_equal_dns_server(&from, &runtime.upstream)) {
                 handle_upstream_response(&runtime, packet, (size_t)received);
             } else {

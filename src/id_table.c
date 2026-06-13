@@ -78,6 +78,7 @@ int id_table_expire(IdTable *table, uint64_t now_ms, int debug_level)
         if (!entry->used) {
             continue;
         }
+        //如果当前时间与请求创建时间的差值超过了预设的超时时间，则认为该请求已过期，需要从 ID 转换表中移除。
         if (now_ms - entry->created_at_ms >= ID_TABLE_TIMEOUT_MS) {
             if (debug_level >= 1) {
                 printf("timeout: relay-id=%u domain=%s\n",
