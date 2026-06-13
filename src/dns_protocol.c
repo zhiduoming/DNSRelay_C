@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+/* 按网络字节序读取 32 位字段。 */
 static uint32_t dns_read_u32(const uint8_t *packet, size_t offset)
 {
     return ((uint32_t)packet[offset] << 24) |
@@ -12,6 +13,7 @@ static uint32_t dns_read_u32(const uint8_t *packet, size_t offset)
            (uint32_t)packet[offset + 3];
 }
 
+/* 按网络字节序写入 32 位字段。 */
 static void dns_write_u32(uint8_t *packet, size_t offset, uint32_t value)
 {
     packet[offset] = (uint8_t)((value >> 24) & 0xff);
@@ -20,17 +22,20 @@ static void dns_write_u32(uint8_t *packet, size_t offset, uint32_t value)
     packet[offset + 3] = (uint8_t)(value & 0xff);
 }
 
+/* 按网络字节序读取 16 位字段。 */
 uint16_t dns_read_u16(const uint8_t *packet, size_t offset)
 {
     return (uint16_t)(((uint16_t)packet[offset] << 8) | packet[offset + 1]);
 }
 
+/* 按网络字节序写入 16 位字段。 */
 void dns_write_u16(uint8_t *packet, size_t offset, uint16_t value)
 {
     packet[offset] = (uint8_t)((value >> 8) & 0xff);
     packet[offset + 1] = (uint8_t)(value & 0xff);
 }
 
+/* 解析固定 12 字节 DNS Header。 */
 int dns_read_header(const uint8_t *packet, size_t packet_len, DnsHeader *header)
 {
     if (packet_len < 12) {
@@ -45,6 +50,7 @@ int dns_read_header(const uint8_t *packet, size_t packet_len, DnsHeader *header)
     return 0;
 }
 
+/* 构造响应 flags：QR=1，保留 RD，设置 RA 和 RCODE。 */
 uint16_t dns_make_response_flags(uint16_t request_flags, uint8_t rcode)
 {
     uint16_t flags = 0x8000u;
@@ -55,6 +61,7 @@ uint16_t dns_make_response_flags(uint16_t request_flags, uint8_t rcode)
     return flags;
 }
 
+/* 解析 DNS 域名 label，并支持资源记录中的压缩指针。 */
 static int parse_name(const uint8_t *packet, size_t packet_len, size_t *offset,
                       char *name, size_t name_size, int allow_pointer)
 {
@@ -121,6 +128,7 @@ static int parse_name(const uint8_t *packet, size_t packet_len, size_t *offset,
     return -1;
 }
 
+/* 域名统一转小写，方便后续查表/缓存。 */
 static void lower_domain(char *domain)
 {
     while (*domain != '\0') {
@@ -129,6 +137,7 @@ static void lower_domain(char *domain)
     }
 }
 
+/* 解析 DNS Question，得到 qname、qtype、qclass 和问题区结束位置。 */
 int dns_parse_question(const uint8_t *packet, size_t packet_len, DnsQuestion *question)
 {
     DnsHeader header;
@@ -152,6 +161,7 @@ int dns_parse_question(const uint8_t *packet, size_t packet_len, DnsQuestion *qu
     return 0;
 }
 
+/* 基于客户端请求构造一条 IPv4 A 记录响应。 */
 int dns_build_a_response(const uint8_t *request, size_t request_len,
                          const char *ipv4, uint32_t ttl,
                          uint8_t *response, size_t *response_len)
@@ -183,6 +193,7 @@ int dns_build_a_response(const uint8_t *request, size_t request_len,
     dns_write_u16(response, 10, 0);
 
     offset = question.question_end;
+    /* 关键：0xc00c 表示答案 NAME 指回请求中的 QNAME。 */
     dns_write_u16(response, offset, 0xc00c);
     offset += 2;
     dns_write_u16(response, offset, DNS_TYPE_A);
@@ -200,6 +211,7 @@ int dns_build_a_response(const uint8_t *request, size_t request_len,
     return 0;
 }
 
+/* 基于客户端请求构造 NXDOMAIN 响应，用于 0.0.0.0 拦截。 */
 int dns_build_nxdomain_response(const uint8_t *request, size_t request_len,
                                 uint8_t *response, size_t *response_len)
 {
@@ -221,6 +233,7 @@ int dns_build_nxdomain_response(const uint8_t *request, size_t request_len,
     return 0;
 }
 
+/* 从外部 DNS 响应中提取第一条 IPv4 A 记录，供缓存使用。 */
 int dns_extract_first_a_record(const uint8_t *packet, size_t packet_len,
                                char *domain, size_t domain_size,
                                char *ipv4, size_t ipv4_size,
@@ -275,6 +288,7 @@ int dns_extract_first_a_record(const uint8_t *packet, size_t packet_len,
     return -1;
 }
 
+/* -dd 调试模式下打印完整 DNS 报文。 */
 void dns_dump_packet(const char *prefix, const uint8_t *packet, size_t packet_len)
 {
     size_t i;

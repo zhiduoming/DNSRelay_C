@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* 设置程序默认配置；命令行参数会在此基础上覆盖。 */
 void config_set_defaults(RelayConfig *config)
 {
     memset(config, 0, sizeof(*config));
@@ -13,6 +14,7 @@ void config_set_defaults(RelayConfig *config)
     config->listen_port = DNS_PORT;
 }
 
+/* 打印命令行使用说明。 */
 void config_print_usage(const char *program)
 {
     printf("Usage: %s [-d | -dd] [dns-server-ipaddr] [filename]\n", program);
@@ -21,6 +23,7 @@ void config_print_usage(const char *program)
     printf("  -p N    listen on UDP port N, useful for local tests\n");
 }
 
+/* 解析 -d/-dd/-p、上游 DNS 和配置文件路径。 */
 int config_parse(RelayConfig *config, int argc, char **argv)
 {
     int positional = 0;

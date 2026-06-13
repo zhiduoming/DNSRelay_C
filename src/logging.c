@@ -6,6 +6,7 @@
 
 static int g_sequence = 0;
 
+/* 输出当前时间，用于 -d/-dd 调试日志。 */
 static void print_time(void)
 {
     time_t now = time(NULL);
@@ -23,6 +24,7 @@ static void print_time(void)
            tm_now->tm_sec);
 }
 
+/* 按统一格式输出一次 DNS 查询/响应事件。 */
 void log_query(int debug_level, const char *source, const char *action,
                const char *domain, const char *detail)
 {
@@ -39,6 +41,7 @@ void log_query(int debug_level, const char *source, const char *action,
     printf("\n");
 }
 
+/* -dd 模式下输出 DNS 报文十六进制内容。 */
 void log_packet_if_verbose(int debug_level, const char *prefix,
                            const uint8_t *packet, size_t packet_len)
 {

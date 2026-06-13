@@ -18,6 +18,7 @@ typedef struct RelayRuntime {
     RelayConfig config;
 } RelayRuntime;
 
+/* 判断收到的 UDP 包是否来自配置的外部 DNS 服务器。 */
 static int sockaddr_equal_dns_server(const struct sockaddr_in *addr,
                                      const struct sockaddr_in *upstream)
 {
@@ -26,6 +27,7 @@ static int sockaddr_equal_dns_server(const struct sockaddr_in *addr,
            addr->sin_addr.s_addr == upstream->sin_addr.s_addr;
 }
 
+/* 将客户端 IPv4 地址转换成可打印字符串，供日志使用。 */
 static const char *addr_to_text(const struct sockaddr_in *addr,
                                 char *buffer, size_t buffer_size)
 {
@@ -33,6 +35,7 @@ static const char *addr_to_text(const struct sockaddr_in *addr,
     return text != NULL ? text : "unknown";
 }
 
+/* 发送一个 DNS UDP 报文，并检查是否完整发送。 */
 static int send_packet(socket_t sock, const uint8_t *packet, size_t packet_len,
                        const struct sockaddr_in *addr, socklen_t addr_len)
 {
@@ -41,6 +44,7 @@ static int send_packet(socket_t sock, const uint8_t *packet, size_t packet_len,
     return sent == (int)packet_len ? 0 : -1;
 }
 
+/* 处理客户端查询：本地表、缓存、外部转发三条路径都在这里分流。 */
 static void handle_local_query(RelayRuntime *runtime,
                                const uint8_t *packet, size_t packet_len,
                                const struct sockaddr_in *client_addr,
@@ -129,6 +133,7 @@ static void handle_local_query(RelayRuntime *runtime,
     }
 
     memcpy(forwarded, packet, packet_len);
+    /* 关键：转发外部 DNS 前，将客户端原始 ID 替换为 relay_id。 */
     dns_write_u16(forwarded, 0, pending->relay_id);
     if (send_packet(runtime->sock, forwarded, packet_len,
                     &runtime->upstream, sizeof(runtime->upstream)) != 0) {
@@ -143,6 +148,7 @@ static void handle_local_query(RelayRuntime *runtime,
     log_packet_if_verbose(runtime->config.debug_level, "forward", forwarded, packet_len);
 }
 
+/* 处理外部 DNS 响应：查 ID 表、恢复原 ID、发回原客户端。 */
 static void handle_upstream_response(RelayRuntime *runtime,
                                      uint8_t *packet, size_t packet_len)
 {
@@ -163,6 +169,7 @@ static void handle_upstream_response(RelayRuntime *runtime,
         return;
     }
 
+    /* 关键：回客户端前恢复 original_id，否则客户端无法匹配响应。 */
     dns_write_u16(packet, 0, pending->original_id);
     if (send_packet(runtime->sock, packet, packet_len,
                     &pending->client_addr, pending->client_len) != 0) {
@@ -184,6 +191,7 @@ static void handle_upstream_response(RelayRuntime *runtime,
     id_table_remove(pending);
 }
 
+/* 初始化运行时状态：加载表、创建 socket、绑定本地端口、设置上游 DNS。 */
 static int init_runtime(RelayRuntime *runtime, const RelayConfig *config)
 {
     int reuse = 1;
@@ -231,6 +239,7 @@ static int init_runtime(RelayRuntime *runtime, const RelayConfig *config)
     return 0;
 }
 
+/* DNS 中继主循环：select 等待报文，并按来源分派给客户端/上游处理函数。 */
 int relay_run(const RelayConfig *config)
 {
     RelayRuntime runtime;
@@ -260,6 +269,7 @@ int relay_run(const RelayConfig *config)
         timeout.tv_sec = 1;
         timeout.tv_usec = 0;
 
+        /* 关键：select 阻塞等待，避免忙等待。 */
         ready = select((int)runtime.sock + 1, &readfds, NULL, NULL, &timeout);
         id_table_expire(&runtime.ids, platform_now_ms(), runtime.config.debug_level);
 

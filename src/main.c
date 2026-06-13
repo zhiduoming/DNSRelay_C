@@ -1,6 +1,7 @@
 #include "config.h"
 #include "relay.h"
 
+/* 程序入口：准备配置并启动 DNS 中继服务。 */
 int main(int argc, char **argv)
 {
     RelayConfig config;

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+/* 初始化平台相关 socket 环境；Windows 需要 WSAStartup。 */
 int platform_init(void)
 {
 #ifdef _WIN32
@@ -13,6 +14,7 @@ int platform_init(void)
 #endif
 }
 
+/* 清理平台相关 socket 环境；Windows 需要 WSACleanup。 */
 void platform_cleanup(void)
 {
 #ifdef _WIN32
@@ -20,6 +22,7 @@ void platform_cleanup(void)
 #endif
 }
 
+/* 返回当前毫秒时间，用于缓存 TTL 和 ID 表超时判断。 */
 uint64_t platform_now_ms(void)
 {
 #ifdef _WIN32
@@ -31,6 +34,7 @@ uint64_t platform_now_ms(void)
 #endif
 }
 
+/* 返回最近一次 socket 错误信息，便于日志输出。 */
 const char *platform_socket_error(void)
 {
     static char message[128];

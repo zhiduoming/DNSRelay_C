@@ -5,3 +5,5 @@ build/
 *.pdb
 *.ilk
 *.user
+
+.DS_Store

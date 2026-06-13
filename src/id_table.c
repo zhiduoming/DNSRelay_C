@@ -3,12 +3,14 @@
 #include <stdio.h>
 #include <string.h>
 
+/* 初始化 ID 转换表。 */
 void id_table_init(IdTable *table)
 {
     memset(table, 0, sizeof(*table));
     table->next_relay_id = 1;
 }
 
+/* 分配一个新的中继 ID，给发往外部 DNS 的请求使用。 */
 static uint16_t next_id(IdTable *table)
 {
     uint16_t value = table->next_relay_id++;
@@ -18,6 +20,7 @@ static uint16_t next_id(IdTable *table)
     return value;
 }
 
+/* 新增待响应请求，保存原 ID、新 ID、客户端地址和创建时间。 */
 PendingQuery *id_table_add(IdTable *table, uint16_t original_id,
                            const char *domain,
                            const struct sockaddr_in *client_addr,
@@ -43,6 +46,7 @@ PendingQuery *id_table_add(IdTable *table, uint16_t original_id,
     return NULL;
 }
 
+/* 外部 DNS 响应回来时，根据 relay_id 找到原请求。 */
 PendingQuery *id_table_find(IdTable *table, uint16_t relay_id)
 {
     size_t i;
@@ -55,6 +59,7 @@ PendingQuery *id_table_find(IdTable *table, uint16_t relay_id)
     return NULL;
 }
 
+/* 清除已完成或超时的待响应请求。 */
 void id_table_remove(PendingQuery *query)
 {
     if (query != NULL) {
@@ -62,6 +67,7 @@ void id_table_remove(PendingQuery *query)
     }
 }
 
+/* 清理等待超过 ID_TABLE_TIMEOUT_MS 的请求，处理 UDP 丢包/无响应。 */
 int id_table_expire(IdTable *table, uint64_t now_ms, int debug_level)
 {
     int expired = 0;

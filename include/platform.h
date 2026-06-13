@@ -34,9 +34,16 @@ typedef int socket_t;
 #define DNS_MAX_LABEL_LEN 63
 #define DNS_MAX_IPV4_TEXT 16
 
+/* 初始化平台 socket 环境。 */
 int platform_init(void);
+
+/* 清理平台 socket 环境。 */
 void platform_cleanup(void);
+
+/* 获取当前毫秒时间。 */
 uint64_t platform_now_ms(void);
+
+/* 获取最近一次 socket 错误信息。 */
 const char *platform_socket_error(void);
 
 #endif

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+/* 域名统一转小写，方便做大小写不敏感的比较。 */
 static void to_lower_ascii(char *text)
 {
     while (*text != '\0') {
@@ -12,6 +13,7 @@ static void to_lower_ascii(char *text)
     }
 }
 
+/* 启动时读取 dnsrelay.txt，将 IP-域名记录加载到内存表。 */
 int hosts_load(HostsTable *table, const char *path, int debug_level)
 {
     FILE *fp;
@@ -60,6 +62,7 @@ int hosts_load(HostsTable *table, const char *path, int debug_level)
     return 0;
 }
 
+/* 查询本地域名表，区分未命中、0.0.0.0 拦截、普通 IP 命中。 */
 HostsLookupResult hosts_lookup(const HostsTable *table, const char *domain,
                                char *ipv4, size_t ipv4_size)
 {

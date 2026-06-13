@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <string.h>
 
+/* 域名统一转小写，避免大小写导致缓存不命中。 */
 static void normalize_domain(const char *input, char *output, size_t output_size)
 {
     size_t i;
@@ -16,11 +17,13 @@ static void normalize_domain(const char *input, char *output, size_t output_size
     output[i] = '\0';
 }
 
+/* 初始化缓存表。 */
 void cache_init(DnsCache *cache)
 {
     memset(cache, 0, sizeof(*cache));
 }
 
+/* 查询缓存；命中且未过期时返回 1，并写出 IPv4。 */
 int cache_lookup(DnsCache *cache, const char *domain, char *ipv4, size_t ipv4_size)
 {
     char query[DNS_MAX_DOMAIN_LEN + 1];
@@ -45,6 +48,7 @@ int cache_lookup(DnsCache *cache, const char *domain, char *ipv4, size_t ipv4_si
     return 0;
 }
 
+/* 写入外部 DNS 返回的 A 记录缓存，并按 TTL 设置过期时间。 */
 void cache_put(DnsCache *cache, const char *domain, const char *ipv4, uint32_t ttl)
 {
     char normalized[DNS_MAX_DOMAIN_LEN + 1];
