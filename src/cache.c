@@ -59,8 +59,12 @@ void cache_put(DnsCache *cache, const char *domain, const char *ipv4, uint32_t t
     if (ttl == 0 || ipv4[0] == '\0') {
         return;
     }
-    if (ttl > 86400u) {
-        ttl = 86400u;
+    /* 有些测试网络会返回 1 秒 TTL，过短会导致缓存演示刚写入就过期。 */
+    if (ttl < CACHE_MIN_TTL_SECONDS) {
+        ttl = CACHE_MIN_TTL_SECONDS;
+    }
+    if (ttl > CACHE_MAX_TTL_SECONDS) {
+        ttl = CACHE_MAX_TTL_SECONDS;
     }
 
     normalize_domain(domain, normalized, sizeof(normalized));

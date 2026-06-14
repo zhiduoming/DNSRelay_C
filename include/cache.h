@@ -7,6 +7,8 @@
 #include <stdint.h>
 
 #define CACHE_MAX_RECORDS 256
+#define CACHE_MIN_TTL_SECONDS 60u
+#define CACHE_MAX_TTL_SECONDS 86400u
 
 /* 一条 DNS A 记录缓存。 */
 typedef struct CacheRecord {
