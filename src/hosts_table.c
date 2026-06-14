@@ -28,7 +28,7 @@ int hosts_load(HostsTable *table, const char *path, int debug_level)
         perror(path);
         return -1;
     }
-
+    //逐行读取文件，跳过注释和空行，解析 IP 和域名。记录超过表容量时报错退出。成功加载后打印记录数。
     while (fgets(line, sizeof(line), fp) != NULL) {
         line_no++;
         if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') {
